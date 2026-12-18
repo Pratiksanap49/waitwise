@@ -1,0 +1,24 @@
+import { Router } from "express";
+import {
+    createBusiness,
+    getBusiness,
+    listBusinesses,
+    updateBusiness
+} from "../controllers/businessController.js";
+import {
+    createService,
+    listServices
+} from "../controllers/serviceController.js";
+import authenticate from "../middleware/authMiddleware.js";
+import requireOwner from "../middleware/ownerMiddleware.js";
+
+const router = Router();
+
+router.post("/", authenticate, requireOwner, createBusiness);
+router.get("/", listBusinesses);
+router.post("/:businessId/services", authenticate, requireOwner, createService);
+router.get("/:businessId/services", listServices);
+router.get("/:id", getBusiness);
+router.patch("/:id", authenticate, requireOwner, updateBusiness);
+
+export default router;
