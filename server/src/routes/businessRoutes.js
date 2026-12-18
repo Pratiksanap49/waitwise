@@ -1,8 +1,10 @@
 import { Router } from "express";
 import {
     createBusiness,
+    createStaffMember,
     getBusiness,
     listBusinesses,
+    listStaffMembers,
     updateBusiness
 } from "../controllers/businessController.js";
 import {
@@ -16,6 +18,8 @@ const router = Router();
 
 router.post("/", authenticate, requireOwner, createBusiness);
 router.get("/", listBusinesses);
+router.post("/:businessId/staff", authenticate, requireOwner, createStaffMember);
+router.get("/:businessId/staff", authenticate, requireOwner, listStaffMembers);
 router.post("/:businessId/services", authenticate, requireOwner, createService);
 router.get("/:businessId/services", listServices);
 router.get("/:id", getBusiness);

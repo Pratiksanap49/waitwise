@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import Business from "../src/models/Business.js";
 import Service from "../src/models/Service.js";
+import User from "../src/models/User.js";
 import app from "../src/app.js";
 
 const testSecret = "waitwise-business-service-test-secret";
@@ -21,6 +23,7 @@ const ownerId = "507f1f77bcf86cd799439011";
 const otherOwnerId = "507f1f77bcf86cd799439012";
 const businessId = "507f1f77bcf86cd799439013";
 const serviceId = "507f1f77bcf86cd799439014";
+const staffId = "507f1f77bcf86cd799439017";
 
 const makeToken = (id = ownerId, role = "owner") => jwt.sign(
     { id, role },
@@ -379,4 +382,133 @@ test("service updates validate object IDs and reject unauthorized service deleti
 
     assert.equal(denied.status, 403);
     assert.equal(saved, 0);
+});
+
+test("business owner creates a staff member with a hashed password and safe response", async (t) => {
+    t.mock.method(Business, "findById", async () => makeBusiness());
+    t.mock.method(User, "findOne", async (filter) => {
+        assert.deepEqual(filter, { email: "staff@example.com" });
+        return null;
+    });
+
+    let created;
+    t.mock.method(User, "create", async (data) => {
+        created = { _id: staffId, ...data };
+        return created;
+    });
+
+    const response = await request(t, `/api/businesses/${businessId}/staff`, {
+        method: "POST",
+        body: JSON.stringify({
+            name: " New Staff ",
+            email: "STAFF@example.com",
+            password: "StaffPassword123"
+        })
+    });
+    const body = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.equal(created.name, "New Staff");
+    assert.equal(created.email, "staff@example.com");
+    assert.equal(created.role, "staff");
+    assert.equal(created.businessId, businessId);
+    assert.equal(
+        await bcrypt.compare("StaffPassword123", created.password),
+        true
+    );
+    assert.deepEqual(body.staff, {
+        id: staffId,
+        name: "New Staff",
+        email: "staff@example.com"
+    });
+    assert.equal(body.staff.password, undefined);
+});
+
+test("staff creation rejects duplicate emails and client-controlled role or business IDs", async (t) => {
+    t.mock.method(Business, "findById", async () => makeBusiness());
+    t.mock.method(User, "findOne", async () => ({ _id: staffId }));
+    t.mock.method(User, "create", async () => {
+        assert.fail("Invalid or duplicate staff must not be created");
+    });
+
+    const duplicate = await request(t, `/api/businesses/${businessId}/staff`, {
+        method: "POST",
+        body: JSON.stringify({
+            name: "Staff",
+            email: "staff@example.com",
+            password: "StaffPassword123"
+        })
+    });
+    assert.equal(duplicate.status, 409);
+
+    const roleOverride = await request(t, `/api/businesses/${businessId}/staff`, {
+        method: "POST",
+        body: JSON.stringify({
+            name: "Staff",
+            email: "other@example.com",
+            password: "StaffPassword123",
+            role: "owner"
+        })
+    });
+    assert.equal(roleOverride.status, 400);
+});
+
+test("business owner lists only safe staff details belonging to that business", async (t) => {
+    t.mock.method(Business, "findById", async () => makeBusiness());
+    t.mock.method(User, "find", (filter) => {
+        assert.deepEqual(filter, { businessId, role: "staff" });
+        return {
+            select: async (fields) => {
+                assert.equal(fields, "name email");
+                return [{
+                    _id: staffId,
+                    name: "Staff Name",
+                    email: "staff@example.com",
+                    password: "secret-hash",
+                    role: "staff",
+                    businessId
+                }];
+            }
+        };
+    });
+
+    const response = await request(t, `/api/businesses/${businessId}/staff`);
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.staff, [{
+        id: staffId,
+        name: "Staff Name",
+        email: "staff@example.com"
+    }]);
+});
+
+test("staff management rejects unauthenticated, non-owner, and foreign-business access", async (t) => {
+    t.mock.method(Business, "findById", async () => makeBusiness({ ownerId: otherOwnerId }));
+    t.mock.method(User, "findOne", async () => {
+        assert.fail("Unauthorized users must not reach staff lookup");
+    });
+    t.mock.method(User, "find", async () => {
+        assert.fail("Unauthorized users must not list staff");
+    });
+
+    const unauthenticated = await request(t, `/api/businesses/${businessId}/staff`, {
+        token: null
+    });
+    assert.equal(unauthenticated.status, 401);
+
+    const staffRole = await request(t, `/api/businesses/${businessId}/staff`, {
+        token: makeToken(staffId, "staff")
+    });
+    assert.equal(staffRole.status, 403);
+
+    const foreignBusiness = await request(t, `/api/businesses/${businessId}/staff`, {
+        method: "POST",
+        body: JSON.stringify({
+            name: "Staff",
+            email: "staff@example.com",
+            password: "StaffPassword123"
+        })
+    });
+    assert.equal(foreignBusiness.status, 403);
 });

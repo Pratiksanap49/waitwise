@@ -1,6 +1,8 @@
+import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { z } from "zod";
 import Business from "../models/Business.js";
+import User from "../models/User.js";
 
 const timezoneSchema = z.string().trim().min(1).max(100).refine((timezone) => {
     try {
@@ -36,6 +38,16 @@ const updateBusinessSchema = z.object({
     timezone: timezoneSchema.optional(),
     isActive: businessFields.isActive.optional()
 }).strict().refine((data) => Object.keys(data).length > 0, "Provide at least one field to update");
+const createStaffSchema = z.object({
+    name: z.string().trim().min(1).max(100),
+    email: z.string().trim().toLowerCase().pipe(z.email()),
+    password: z.string()
+        .min(8)
+        .refine(
+            (password) => Buffer.byteLength(password, "utf8") <= 72,
+            "Password must not exceed 72 UTF-8 bytes"
+        )
+}).strict();
 
 const sendValidationError = (res, error) => res.status(400).json({
     success: false,
@@ -70,6 +82,34 @@ const serializeBusiness = (business) => ({
     timezone: business.timezone,
     isActive: business.isActive
 });
+
+const serializeStaffMember = (user) => ({
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email
+});
+
+const findBusinessOwnedBy = async (businessId, ownerId, res) => {
+    if (!mongoose.isValidObjectId(businessId)) {
+        invalidId(res);
+        return null;
+    }
+
+    const business = await Business.findById(businessId);
+    if (!business) {
+        notFound(res);
+        return null;
+    }
+    if (business.ownerId.toString() !== ownerId) {
+        res.status(403).json({
+            success: false,
+            message: "You do not own this business"
+        });
+        return null;
+    }
+
+    return business;
+};
 
 export const createBusiness = async (req, res) => {
     const parsed = createBusinessSchema.safeParse(req.body);
@@ -160,5 +200,65 @@ export const updateBusiness = async (req, res) => {
     return res.status(200).json({
         success: true,
         business: serializeBusiness(business)
+    });
+};
+
+export const createStaffMember = async (req, res) => {
+    const parsed = createStaffSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return sendValidationError(res, parsed.error);
+    }
+
+    const business = await findBusinessOwnedBy(req.params.businessId, req.auth.id, res);
+    if (!business) {
+        return;
+    }
+
+    const { name, email, password } = parsed.data;
+    if (await User.findOne({ email })) {
+        return res.status(409).json({
+            success: false,
+            message: "Email already registered"
+        });
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 12);
+    try {
+        const user = await User.create({
+            name,
+            email,
+            password: hashedPassword,
+            role: "staff",
+            businessId: business._id
+        });
+        return res.status(201).json({
+            success: true,
+            staff: serializeStaffMember(user)
+        });
+    } catch (error) {
+        if (error?.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Email already registered"
+            });
+        }
+        throw error;
+    }
+};
+
+export const listStaffMembers = async (req, res) => {
+    const business = await findBusinessOwnedBy(req.params.businessId, req.auth.id, res);
+    if (!business) {
+        return;
+    }
+
+    const staff = await User.find({
+        businessId: business._id,
+        role: "staff"
+    }).select("name email");
+
+    return res.status(200).json({
+        success: true,
+        staff: staff.map(serializeStaffMember)
     });
 };
