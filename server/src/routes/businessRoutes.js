@@ -3,6 +3,7 @@ import {
     createBusiness,
     createStaffMember,
     getBusiness,
+    getMyBusiness,
     listBusinesses,
     listStaffMembers,
     updateBusiness
@@ -18,6 +19,7 @@ const router = Router();
 
 router.post("/", authenticate, requireOwner, createBusiness);
 router.get("/", listBusinesses);
+router.get("/mine", authenticate, requireOwner, getMyBusiness);
 router.post("/:businessId/staff", authenticate, requireOwner, createStaffMember);
 router.get("/:businessId/staff", authenticate, requireOwner, listStaffMembers);
 router.post("/:businessId/services", authenticate, requireOwner, createService);

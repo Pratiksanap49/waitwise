@@ -146,6 +146,14 @@ export const listBusinesses = async (req, res) => {
     });
 };
 
+export const getMyBusiness = async (req, res) => {
+    const business = await Business.findOne({ ownerId: req.auth.id });
+    return res.status(200).json({
+        success: true,
+        business: business ? serializeBusiness(business) : null
+    });
+};
+
 export const getBusiness = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return invalidId(res);

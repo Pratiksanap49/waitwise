@@ -182,6 +182,31 @@ test("public business listing and details expose only active businesses", async 
     assert.equal(detailsBody.business.id, businessId);
 });
 
+test("owner business lookup identifies only the authenticated owner's business", async (t) => {
+    let business = makeBusiness();
+    t.mock.method(Business, "findOne", async (filter) => {
+        assert.deepEqual(filter, { ownerId });
+        return business;
+    });
+
+    const existing = await request(t, "/api/businesses/mine");
+    assert.equal(existing.status, 200);
+    assert.equal((await existing.json()).business.id, businessId);
+
+    business = null;
+    const missing = await request(t, "/api/businesses/mine");
+    assert.equal(missing.status, 200);
+    assert.equal((await missing.json()).business, null);
+
+    const unauthenticated = await request(t, "/api/businesses/mine", { token: null });
+    assert.equal(unauthenticated.status, 401);
+
+    const staffRequest = await request(t, "/api/businesses/mine", {
+        token: makeToken(staffId, "staff")
+    });
+    assert.equal(staffRequest.status, 403);
+});
+
 test("business updates are limited to the owning user", async (t) => {
     let saved = 0;
     let owner = otherOwnerId;

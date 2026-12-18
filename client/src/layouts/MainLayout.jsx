@@ -11,14 +11,22 @@ function MainLayout() {
                     <Link className="text-xl font-bold tracking-tight text-indigo-700" to="/">
                         WaitWise
                     </Link>
-                    <nav aria-label="Main navigation" className="flex items-center gap-5 text-sm">
+                    <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-5 text-sm">
                         <Link className="text-slate-600 hover:text-indigo-700" to="/">
                             Home
                         </Link>
                         {token ? (
-                            <Link className="text-slate-600 hover:text-indigo-700" to="/dashboard">
-                                Dashboard
-                            </Link>
+                            <>
+                                <Link className="text-slate-600 hover:text-indigo-700" to="/dashboard">
+                                    Dashboard
+                                </Link>
+                                <Link className="text-slate-600 hover:text-indigo-700" to="/services">
+                                    Services
+                                </Link>
+                                <Link className="text-slate-600 hover:text-indigo-700" to="/queues">
+                                    Queues
+                                </Link>
+                            </>
                         ) : (
                             <>
                                 <Link className="text-slate-600 hover:text-indigo-700" to="/login">

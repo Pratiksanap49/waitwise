@@ -8,6 +8,17 @@ const api = axios.create({
     }
 });
 
+export const getApiErrorMessage = (error, fallback) => {
+    const response = error?.response?.data;
+    const validationErrors = Array.isArray(response?.errors)
+        ? response.errors
+            .map(({ field, message }) => `${field}: ${message}`)
+            .join(" ")
+        : "";
+
+    return validationErrors || response?.message || fallback;
+};
+
 api.interceptors.request.use((config) => {
     const token = useAuthStore.getState().token;
     if (token) {
