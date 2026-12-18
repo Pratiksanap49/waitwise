@@ -282,6 +282,71 @@ test("business owner can view only today's queues and change queue status", asyn
     assert.equal(saved, 1);
 });
 
+test("public service queue lookup returns only today's joinable queue details", async (t) => {
+    let currentQueue = makeQueue();
+    const date = getQueueDate(new Date(), "America/Los_Angeles");
+    t.mock.method(Business, "findOne", async (filter) => {
+        assert.deepEqual(filter, { _id: businessId, isActive: true });
+        return makeBusiness();
+    });
+    t.mock.method(Service, "findOne", async (filter) => {
+        assert.deepEqual(filter, { _id: serviceId, businessId, isActive: true });
+        return makeService();
+    });
+    t.mock.method(Queue, "findOne", async (filter) => {
+        assert.deepEqual(filter, { businessId, serviceId, queueDate: date });
+        return currentQueue;
+    });
+
+    const foundResponse = await request(
+        t,
+        `/api/businesses/${businessId}/services/${serviceId}/queue`,
+        { token: null }
+    );
+    const foundBody = await foundResponse.json();
+    assert.equal(foundResponse.status, 200);
+    assert.deepEqual(foundBody.queue, {
+        id: queueId,
+        queueDate: currentQueue.queueDate,
+        status: "open"
+    });
+    assert.equal(foundBody.queue.businessId, undefined);
+    assert.equal(foundBody.queue.serviceId, undefined);
+
+    currentQueue = null;
+    const missingResponse = await request(
+        t,
+        `/api/businesses/${businessId}/services/${serviceId}/queue`,
+        { token: null }
+    );
+    assert.equal(missingResponse.status, 200);
+    assert.equal((await missingResponse.json()).queue, null);
+});
+
+test("public service queue lookup validates IDs and requires an active business", async (t) => {
+    const invalidIdResponse = await request(
+        t,
+        `/api/businesses/invalid/services/${serviceId}/queue`,
+        { token: null }
+    );
+    assert.equal(invalidIdResponse.status, 400);
+
+    t.mock.method(Business, "findOne", async (filter) => {
+        assert.deepEqual(filter, { _id: businessId, isActive: true });
+        return null;
+    });
+    t.mock.method(Service, "findOne", async () => {
+        assert.fail("An inactive or missing business must not expose service queue data");
+    });
+
+    const missingBusinessResponse = await request(
+        t,
+        `/api/businesses/${businessId}/services/${serviceId}/queue`,
+        { token: null }
+    );
+    assert.equal(missingBusinessResponse.status, 404);
+});
+
 test("queue status changes and queue viewing enforce ownership and validate input", async (t) => {
     const queue = makeQueue();
     t.mock.method(Queue, "findById", async () => queue);

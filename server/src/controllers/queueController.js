@@ -234,6 +234,45 @@ export const listBusinessQueues = async (req, res) => {
     });
 };
 
+export const getPublicServiceQueue = async (req, res) => {
+    const { businessId, serviceId } = req.params;
+    if (!mongoose.isValidObjectId(businessId)) {
+        return invalidId(res, "business");
+    }
+    if (!mongoose.isValidObjectId(serviceId)) {
+        return invalidId(res, "service");
+    }
+
+    const business = await Business.findOne({ _id: businessId, isActive: true });
+    if (!business) {
+        return notFound(res, "Business");
+    }
+
+    const service = await Service.findOne({
+        _id: serviceId,
+        businessId: business._id,
+        isActive: true
+    });
+    if (!service) {
+        return notFound(res, "Service");
+    }
+
+    const queueDate = getQueueDate(new Date(), business.timezone);
+    const queue = await Queue.findOne({
+        businessId: business._id,
+        serviceId: service._id,
+        queueDate
+    });
+    return res.status(200).json({
+        success: true,
+        queue: queue ? {
+            id: queue._id.toString(),
+            queueDate: queue.queueDate,
+            status: queue.status
+        } : null
+    });
+};
+
 export const updateQueueStatus = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) {
         return invalidId(res, "queue");

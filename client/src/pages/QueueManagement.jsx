@@ -11,7 +11,9 @@ import {
     skipQueueEntry,
     updateQueueStatus
 } from "../services/businessApi.js";
+import { getBusinessDetails } from "../services/customerApi.js";
 import { getApiErrorMessage } from "../services/api.js";
+import { useAuthStore } from "../stores/authStore.js";
 
 const queueStatusClasses = {
     open: "bg-emerald-100 text-emerald-800",
@@ -30,6 +32,9 @@ const entryStatusClasses = {
 const formatJoinedTime = (date) => date ? new Date(date).toLocaleString() : "—";
 
 function QueueManagement() {
+    const user = useAuthStore((state) => state.user);
+    const isOwner = user?.role === "owner";
+    const assignedBusinessId = user?.businessId;
     const [business, setBusiness] = useState(null);
     const [services, setServices] = useState([]);
     const [queues, setQueues] = useState([]);
@@ -48,9 +53,13 @@ function QueueManagement() {
         setIsLoading(true);
         setLoadError("");
         try {
-            const ownedBusiness = await getMyBusiness();
-            setBusiness(ownedBusiness);
-            if (!ownedBusiness) {
+            const managedBusiness = isOwner
+                ? await getMyBusiness()
+                : assignedBusinessId
+                    ? await getBusinessDetails(assignedBusinessId)
+                    : null;
+            setBusiness(managedBusiness);
+            if (!managedBusiness) {
                 setServices([]);
                 setQueues([]);
                 setSelectedQueueId(null);
@@ -59,8 +68,8 @@ function QueueManagement() {
             }
 
             const [businessServices, businessQueues] = await Promise.all([
-                listBusinessServices(ownedBusiness.id),
-                listBusinessQueues(ownedBusiness.id)
+                listBusinessServices(managedBusiness.id),
+                listBusinessQueues(managedBusiness.id)
             ]);
             setServices(businessServices);
             setQueues(businessQueues);
@@ -69,7 +78,7 @@ function QueueManagement() {
         } finally {
             setIsLoading(false);
         }
-    }, []);
+    }, [assignedBusinessId, isOwner]);
 
     useEffect(() => {
         loadPage();
@@ -247,10 +256,19 @@ function QueueManagement() {
     if (!business) {
         return (
             <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-                <h1 className="text-2xl font-bold text-slate-950">Set up your business first</h1>
-                <p className="mt-2 text-slate-600">Create a business before opening its queues.</p>
-                <Link className="mt-5 inline-block font-semibold text-indigo-700 hover:text-indigo-900" to="/dashboard">
-                    Go to dashboard
+                <h1 className="text-2xl font-bold text-slate-950">
+                    {isOwner ? "Set up your business first" : "No business assigned"}
+                </h1>
+                <p className="mt-2 text-slate-600">
+                    {isOwner
+                        ? "Create a business before opening its queues."
+                        : "Ask your business owner to assign your staff account to a business."}
+                </p>
+                <Link
+                    className="mt-5 inline-block font-semibold text-indigo-700 hover:text-indigo-900"
+                    to={isOwner ? "/dashboard" : "/"}
+                >
+                    {isOwner ? "Go to dashboard" : "Back to home"}
                 </Link>
             </section>
         );
@@ -260,8 +278,11 @@ function QueueManagement() {
         <section className="space-y-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                    <Link className="text-sm font-semibold text-indigo-700 hover:text-indigo-900" to="/dashboard">
-                        Back to dashboard
+                    <Link
+                        className="text-sm font-semibold text-indigo-700 hover:text-indigo-900"
+                        to={isOwner ? "/dashboard" : "/"}
+                    >
+                        {isOwner ? "Back to dashboard" : "Back to home"}
                     </Link>
                     <h1 className="mt-3 text-3xl font-bold text-slate-950">Queue management</h1>
                     <p className="mt-2 text-slate-600">{business.name} · Today's queues</p>
@@ -292,7 +313,9 @@ function QueueManagement() {
                     <div>
                         <h2 className="text-xl font-semibold text-slate-950">Today's service queues</h2>
                         <p className="mt-1 text-sm text-slate-600">
-                            Open a queue for an active service, or manage an existing queue.
+                            {isOwner
+                                ? "Open a queue for an active service, or manage an existing queue."
+                                : "Select an existing queue to manage its waiting customers."}
                         </p>
                     </div>
                 </div>
@@ -300,9 +323,11 @@ function QueueManagement() {
                 {queueItems.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-7">
                         <p className="font-medium text-slate-800">No active services or queues today.</p>
-                        <Link className="mt-3 inline-block text-sm font-semibold text-indigo-700" to="/services">
-                            Manage services
-                        </Link>
+                        {isOwner && (
+                            <Link className="mt-3 inline-block text-sm font-semibold text-indigo-700" to="/services">
+                                Manage services
+                            </Link>
+                        )}
                     </div>
                 ) : (
                     <div className="grid gap-4 lg:grid-cols-2">
@@ -347,7 +372,7 @@ function QueueManagement() {
                                             >
                                                 {selectedQueueId === queue.id ? "Hide entries" : "View entries"}
                                             </button>
-                                            {queue.status === "open" && (
+                                            {isOwner && queue.status === "open" && (
                                                 <button
                                                     className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-60"
                                                     disabled={isBusy}
@@ -357,7 +382,7 @@ function QueueManagement() {
                                                     {busyAction === `status-${queue.id}` ? "Updating..." : "Pause"}
                                                 </button>
                                             )}
-                                            {queue.status === "paused" && (
+                                            {isOwner && queue.status === "paused" && (
                                                 <button
                                                     className="rounded-lg border border-emerald-300 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60"
                                                     disabled={isBusy}
@@ -367,7 +392,7 @@ function QueueManagement() {
                                                     {busyAction === `status-${queue.id}` ? "Updating..." : "Resume"}
                                                 </button>
                                             )}
-                                            {queue.status !== "closed" && (
+                                            {isOwner && queue.status !== "closed" && (
                                                 <button
                                                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
                                                     disabled={isBusy}
@@ -381,14 +406,18 @@ function QueueManagement() {
                                     </>
                                 ) : (
                                     <div className="mt-5">
-                                        <button
-                                            className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                            disabled={isBusy}
-                                            onClick={() => handleOpenQueue(service)}
-                                            type="button"
-                                        >
-                                            {busyAction === `open-${service.id}` ? "Opening..." : "Open today's queue"}
-                                        </button>
+                                        {isOwner ? (
+                                            <button
+                                                className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                                disabled={isBusy}
+                                                onClick={() => handleOpenQueue(service)}
+                                                type="button"
+                                            >
+                                                {busyAction === `open-${service.id}` ? "Opening..." : "Open today's queue"}
+                                            </button>
+                                        ) : (
+                                            <p className="text-sm text-slate-600">Queue not opened today.</p>
+                                        )}
                                     </div>
                                 )}
                             </article>

@@ -34,7 +34,7 @@ function Login() {
             }
 
             login(data.user, data.token);
-            navigate("/dashboard", { replace: true });
+            navigate(data.user.role === "staff" ? "/queues" : "/dashboard", { replace: true });
         } catch (error) {
             const response = error.response?.data;
             const validationErrors = response?.errors

@@ -164,7 +164,7 @@ function Dashboard() {
                     >
                         <h2 className="text-lg font-semibold text-slate-950">Queues</h2>
                         <p className="mt-2 text-sm leading-6 text-slate-600">
-                            Queue workflows are not available in this frontend yet.
+                            Open queues and manage customer flow for your services.
                         </p>
                         <span className="mt-4 inline-block text-sm font-semibold text-indigo-700">
                             Queue management

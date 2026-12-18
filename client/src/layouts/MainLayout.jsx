@@ -3,6 +3,7 @@ import { useAuthStore } from "../stores/authStore.js";
 
 function MainLayout() {
     const token = useAuthStore((state) => state.token);
+    const user = useAuthStore((state) => state.user);
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -15,18 +16,27 @@ function MainLayout() {
                         <Link className="text-slate-600 hover:text-indigo-700" to="/">
                             Home
                         </Link>
+                        <Link className="text-slate-600 hover:text-indigo-700" to="/track">
+                            Track queue
+                        </Link>
                         {token ? (
-                            <>
-                                <Link className="text-slate-600 hover:text-indigo-700" to="/dashboard">
-                                    Dashboard
-                                </Link>
-                                <Link className="text-slate-600 hover:text-indigo-700" to="/services">
-                                    Services
-                                </Link>
+                            user?.role === "owner" ? (
+                                <>
+                                    <Link className="text-slate-600 hover:text-indigo-700" to="/dashboard">
+                                        Dashboard
+                                    </Link>
+                                    <Link className="text-slate-600 hover:text-indigo-700" to="/services">
+                                        Services
+                                    </Link>
+                                    <Link className="text-slate-600 hover:text-indigo-700" to="/queues">
+                                        Queues
+                                    </Link>
+                                </>
+                            ) : (
                                 <Link className="text-slate-600 hover:text-indigo-700" to="/queues">
                                     Queues
                                 </Link>
-                            </>
+                            )
                         ) : (
                             <>
                                 <Link className="text-slate-600 hover:text-indigo-700" to="/login">

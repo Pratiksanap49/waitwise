@@ -3,6 +3,7 @@ import {
     callNextCustomer,
     completeQueueEntry,
     getPublicQueue,
+    getPublicServiceQueue,
     joinQueue,
     listQueueEntries,
     listBusinessQueues,
@@ -21,6 +22,10 @@ router.post(
     authenticate,
     requireOwner,
     openQueue
+);
+router.get(
+    "/businesses/:businessId/services/:serviceId/queue",
+    getPublicServiceQueue
 );
 router.get(
     "/businesses/:businessId/queues",
